@@ -8,6 +8,7 @@ import {
 } from "@/lib/genlayer/client";
 import Web3Research from "@/lib/contracts/Web3Research";
 import { parseVerificationResult } from "@/lib/verification/parser";
+import { OPERATION_OPTIONS, CLAIM_CATEGORIES, INVESTIGATION_TYPES } from "@/lib/verification/categories";
 import {
   LineChart,
   Line,
@@ -24,8 +25,9 @@ export default function Home() {
   const [website, setWebsite] = useState("");
   const [claim, setClaim] = useState("");
   const [requiredEvidence, setRequiredEvidence] = useState("");
-  const [operation] = useState("CLAIM_VERIFICATION");
-  const [claimType] = useState("Technology & Product");
+  const [operation, setOperation] = useState("CLAIM_VERIFICATION");
+  const [claimType, setClaimType] = useState("Technology & Product");
+  const [investigationType, setInvestigationType] = useState("Unknown");
   const [evidenceSummary] = useState("");
   const [savedProject, setSavedProject] = useState("");
   const [researchResult, setResearchResult] = useState("");
@@ -132,7 +134,7 @@ export default function Home() {
           claimType,
           claim,
           requiredEvidence,
-          evidenceSummary || requiredEvidence
+          `${evidenceSummary || requiredEvidence}${operation !== "CLAIM_VERIFICATION" ? ` Investigation Type: ${investigationType}.` : ""}`
         );
 
       console.log(
@@ -344,16 +346,95 @@ Market Cap: $${
       <section className="mx-auto max-w-3xl px-6">
         <div className="rounded-2xl border border-white/10 bg-[#0d0d18] p-8 shadow-2xl">
           <h3 className="text-2xl font-semibold">
-            Verify a Web3 Project Claim
+            {OPERATION_OPTIONS.find((option) => option.value === operation)?.label || "Verify a Web3 Project Claim"}
           </h3>
 
           <p className="mt-2 text-sm text-gray-400">
-            Enter the project name, official website,
-            specific claim, and evidence required to
-            verify that claim.
+            {OPERATION_OPTIONS.find((option) => option.value === operation)?.description || "Enter the project details and evidence required for verification."}
           </p>
 
           <div className="mt-8 space-y-5">
+            {/* Operation */}
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-300">
+                Verification Operation
+              </label>
+
+              <select
+                value={operation}
+                onChange={(e) => setOperation(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+              >
+                {OPERATION_OPTIONS.map((option) => (
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    className="bg-[#0d0d18]"
+                  >
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+
+              <p className="mt-2 text-xs text-gray-500">
+                {OPERATION_OPTIONS.find(
+                  (option) => option.value === operation
+                )?.description}
+              </p>
+            </div>
+
+            {/* Investigation Type */}
+            {(operation === "SECURITY_INCIDENT" ||
+              operation === "SCAM_INVESTIGATION" ||
+              operation === "FAILURE_INVESTIGATION") && (
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-300">
+                  Investigation Type
+                </label>
+
+                <select
+                  value={investigationType}
+                  onChange={(e) =>
+                    setInvestigationType(e.target.value)
+                  }
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+                >
+                  {INVESTIGATION_TYPES.map((type) => (
+                    <option
+                      key={type}
+                      value={type}
+                      className="bg-[#0d0d18]"
+                    >
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Claim Type */}
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-300">
+                Evidence / Claim Category
+              </label>
+
+              <select
+                value={claimType}
+                onChange={(e) => setClaimType(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+              >
+                {CLAIM_CATEGORIES.map((category) => (
+                  <option
+                    key={category}
+                    value={category}
+                    className="bg-[#0d0d18]"
+                  >
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Project Name */}
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-300">
@@ -393,7 +474,7 @@ Market Cap: $${
             {/* Claim */}
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-300">
-                Claim to Verify
+                {operation === "SECURITY_INCIDENT" ? "Incident / Security Claim" : operation === "SCAM_INVESTIGATION" ? "Suspicious Claim / Activity" : operation === "FAILURE_INVESTIGATION" ? "Failure Claim" : operation === "AIRDROP_VERIFICATION" ? "Airdrop Claim" : operation === "NFT_VERIFICATION" ? "NFT Claim" : operation === "ONCHAIN_VERIFICATION" ? "Onchain Claim" : "Claim to Verify"}
               </label>
 
               <textarea
@@ -401,7 +482,7 @@ Market Cap: $${
                 onChange={(e) =>
                   setClaim(e.target.value)
                 }
-                placeholder="Example: This project operates as an Ethereum-compatible Layer 2."
+                placeholder={operation === "SECURITY_INCIDENT" ? "Example: The project experienced a bridge exploit that affected user funds." : operation === "SCAM_INVESTIGATION" ? "Example: The project may have removed liquidity after collecting user funds." : operation === "FAILURE_INVESTIGATION" ? "Example: The project shut down after failing to deliver its stated product." : operation === "AIRDROP_VERIFICATION" ? "Example: The project announced an airdrop for users meeting specific eligibility criteria." : operation === "NFT_VERIFICATION" ? "Example: This NFT collection is the official collection deployed by the project." : operation === "ONCHAIN_VERIFICATION" ? "Example: The token contract ownership was transferred to a multisig address." : "Example: This project operates as an Ethereum-compatible Layer 2."}
                 className="min-h-[110px] w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
               />
             </div>
@@ -419,7 +500,7 @@ Market Cap: $${
                     e.target.value
                   )
                 }
-                placeholder="Example: Official technical documentation describing the Layer 2 architecture and Ethereum compatibility."
+                placeholder={operation === "SECURITY_INCIDENT" ? "Example: Incident timeline, official incident report, affected contracts, and onchain evidence." : operation === "SCAM_INVESTIGATION" ? "Example: Official statements, transaction evidence, liquidity movements, and independent corroboration." : operation === "FAILURE_INVESTIGATION" ? "Example: Official announcements, project timeline, shutdown evidence, and independent reporting." : operation === "AIRDROP_VERIFICATION" ? "Example: Official eligibility rules, snapshot information, allocation details, claim contract, and official announcement." : operation === "NFT_VERIFICATION" ? "Example: Official collection contract, metadata, creator information, supply, and marketplace evidence." : operation === "ONCHAIN_VERIFICATION" ? "Example: Contract address, ownership records, token supply, relevant transactions, and wallet activity." : "Example: Official technical documentation describing the Layer 2 architecture and Ethereum compatibility."}
                 className="min-h-[110px] w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
               />
             </div>
@@ -647,6 +728,35 @@ Market Cap: $${
                 </p>
               </div>
             </div>
+
+            {/* Investigation Type */}
+            {(operation === "SECURITY_INCIDENT" ||
+              operation === "SCAM_INVESTIGATION" ||
+              operation === "FAILURE_INVESTIGATION") && (
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-300">
+                  Investigation Type
+                </label>
+
+                <select
+                  value={investigationType}
+                  onChange={(e) =>
+                    setInvestigationType(e.target.value)
+                  }
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+                >
+                  {INVESTIGATION_TYPES.map((type) => (
+                    <option
+                      key={type}
+                      value={type}
+                      className="bg-[#0d0d18]"
+                    >
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Claim Type */}
             {data.claim_type && (
@@ -1219,8 +1329,4 @@ Market Cap: $${
     </main>
   );
 }
-
-
-
-
 
