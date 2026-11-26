@@ -1,4 +1,4 @@
-﻿import { createClient } from "genlayer-js";
+import { createClient } from "genlayer-js";
 import { studionet } from "genlayer-js/chains";
 import {
   estimateWriteFeePreset,
@@ -6,6 +6,14 @@ import {
   type FeePresetEstimate,
   type FeePresetLevel,
 } from "../genlayer/fees";
+
+export interface ProjectRecord {
+  name: string;
+  website: string;
+  evidence_urls: string[];
+  owner: string;
+  evidence_commitment: string;
+}
 
 class Web3Research {
   private contractAddress: `0x${string}`;
@@ -15,7 +23,8 @@ class Web3Research {
   constructor(
     contractAddress: string,
     address?: string | null,
-    studioUrl?: string
+    studioUrl?: string,
+    provider?: any
   ) {
     this.contractAddress = contractAddress as `0x${string}`;
     this.studioUrl = studioUrl;
@@ -32,28 +41,24 @@ class Web3Research {
       config.endpoint = studioUrl;
     }
 
-    this.client = createClient(config);
-  }
-
-  updateAccount(address: string): void {
-    const config: any = {
-      chain: studionet,
-      account: address as `0x${string}`,
-    };
-
-    if (this.studioUrl) {
-      config.endpoint = this.studioUrl;
+    if (provider) {
+      config.provider = provider;
     }
 
     this.client = createClient(config);
   }
-
   async getProject(name: string): Promise<string> {
     return await this.client.readContract({
       address: this.contractAddress,
       functionName: "get_project",
       args: [name],
     });
+  }
+
+  async getProjectRecord(name: string): Promise<ProjectRecord | null> {
+    const raw = await this.getProject(name);
+    if (!raw) return null;
+    return JSON.parse(raw) as ProjectRecord;
   }
 
   async getVerification(name: string): Promise<string> {
@@ -64,33 +69,43 @@ class Web3Research {
     });
   }
 
-  async estimateAddProjectFees(
+  async getVerifications(name: string): Promise<string> {
+    return await this.client.readContract({
+      address: this.contractAddress,
+      functionName: "get_verifications",
+      args: [name],
+    });
+  }
+
+  async estimateRegisterProjectFees(
     name: string,
     website: string,
+    evidenceUrls: string[],
     level: FeePresetLevel = "standard"
   ): Promise<FeePresetEstimate | undefined> {
     return estimateWriteFeePreset(
       this.client,
       {
         address: this.contractAddress,
-        functionName: "add_project",
-        args: [name, website],
+        functionName: "register_project",
+        args: [name, website, JSON.stringify(evidenceUrls)],
       },
       level
     );
   }
 
-  async addProject(
+  async registerProject(
     name: string,
     website: string,
+    evidenceUrls: string[],
     feePreset?: FeePresetEstimate
   ): Promise<any> {
     const fees = feePresetToTransactionFees(feePreset);
 
     const txHash = await this.client.writeContract({
       address: this.contractAddress,
-      functionName: "add_project",
-      args: [name, website],
+      functionName: "register_project",
+      args: [name, website, JSON.stringify(evidenceUrls)],
       value: BigInt(0),
       ...(fees ? { fees } : {}),
     });
@@ -109,7 +124,8 @@ class Web3Research {
     claimType: string,
     claim: string,
     requiredEvidence: string,
-    evidenceSummary: string,
+    applicantNotes: string,
+    expectedEvidenceCommitment: string,
     feePreset?: FeePresetEstimate
   ): Promise<any> {
     const fees = feePresetToTransactionFees(feePreset);
@@ -123,7 +139,8 @@ class Web3Research {
         claimType,
         claim,
         requiredEvidence,
-        evidenceSummary,
+        applicantNotes,
+        expectedEvidenceCommitment,
       ],
       value: BigInt(0),
       ...(fees ? { fees } : {}),

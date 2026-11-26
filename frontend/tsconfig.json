@@ -39,6 +39,7 @@
   "node_modules",
   "app/page.backup.tsx",
   "app/page.v1.backup.tsx",
+  "app/page.before-v2-result-renderer.tsx",
   "lib/contracts/Web3Research.v1.backup.ts"
 ]
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   connectMetaMask,
   getContractAddress,
   getStudioUrl,
+  getEthereumProvider,
 } from "@/lib/genlayer/client";
 import Web3Research from "@/lib/contracts/Web3Research";
 import { parseVerificationResult } from "@/lib/verification/parser";
@@ -23,15 +24,43 @@ export default function Home() {
   const [walletAddress, setWalletAddress] = useState("");
   const [projectName, setProjectName] = useState("");
   const [website, setWebsite] = useState("");
+  const [evidenceUrls, setEvidenceUrls] = useState("");
   const [claim, setClaim] = useState("");
   const [requiredEvidence, setRequiredEvidence] = useState("");
   const [operation, setOperation] = useState("CLAIM_VERIFICATION");
   const [claimType, setClaimType] = useState("Technology & Product");
   const [investigationType, setInvestigationType] = useState("Unknown");
-  const [evidenceSummary] = useState("");
+  const [evidenceSummary, setEvidenceSummary] = useState("");
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [extractedEvidence, setExtractedEvidence] = useState("");
   const [savedProject, setSavedProject] = useState("");
   const [researchResult, setResearchResult] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingProject, setPendingProject] = useState<{
+  name: string;
+  website: string;
+  evidenceUrls: string[];
+} | null>(null);
+useEffect(() => {
+  const pending = sessionStorage.getItem("genlayer_pending_project");
+
+  if (!pending) return;
+
+  try {
+    const project = JSON.parse(pending);
+
+    if (project?.name && project?.website) {
+      setProjectName(project.name);
+      setWebsite(project.website);
+      if (Array.isArray(project.evidenceUrls)) {
+        setEvidenceUrls(project.evidenceUrls.join("\n"));
+      }
+      setPendingProject(project);
+    }
+  } catch {
+    sessionStorage.removeItem("genlayer_pending_project");
+  }
+}, []);
 
   const [tokenName, setTokenName] = useState("");
   const [tokenSymbol, setTokenSymbol] = useState("");
@@ -43,7 +72,8 @@ export default function Home() {
     ? new Web3Research(
         getContractAddress(),
         walletAddress,
-        getStudioUrl()
+        getStudioUrl(),
+        getEthereumProvider() as any
       )
     : null;
 
@@ -53,25 +83,47 @@ export default function Home() {
       return;
     }
 
+    const urls = evidenceUrls
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+
     try {
       setLoading(true);
+      setPendingProject({
+  name: projectName,
+  website,
+  evidenceUrls: urls,
+});
+sessionStorage.setItem(
+  "genlayer_pending_project",
+  JSON.stringify({
+    name: projectName,
+    website,
+    evidenceUrls: urls,
+  })
+);
 
-      const feeEstimate = await contract.estimateAddProjectFees(
+      const feeEstimate = await contract.estimateRegisterProjectFees(
         projectName,
         website,
+        urls,
         "standard"
       );
 
-      await contract.addProject(
+      await contract.registerProject(
         projectName,
         website,
+        urls,
         feeEstimate
       );
 
-      setSavedProject(`${projectName} — ${website}`);
+      setSavedProject(`${projectName} - ${website}`);
+      sessionStorage.removeItem("genlayer_pending_project");
+      setPendingProject(null);
     } catch (error) {
       console.error(error);
-      alert("Failed to add project.");
+      alert(error instanceof Error ? `Failed to add project: ${error.message}` : `Failed to add project: ${String(error)}`);
     } finally {
       setLoading(false);
     }
@@ -110,6 +162,34 @@ export default function Home() {
     }
   }
 
+  async function extractEvidenceFile(file: File) {
+    try {
+      setEvidenceFile(file);
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/evidence", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to extract document.");
+      }
+
+      setExtractedEvidence(data.text || "");
+    } catch (error) {
+      console.error(error);
+      alert(
+        error instanceof Error
+          ? `Document extraction failed: ${error.message}`
+          : `Document extraction failed: ${String(error)}`
+      );
+    }
+  }
   async function verifyProjectClaim() {
     if (
       !projectName ||
@@ -127,6 +207,42 @@ export default function Home() {
       setLoading(true);
       setResearchResult("");
 
+      const documentEvidence = extractedEvidence
+        ? `Uploaded document: ${evidenceFile?.name || "evidence document"}.
+Extracted evidence:
+${extractedEvidence.slice(0, 12000)}`
+        : "";
+
+      const combinedEvidence = [
+        evidenceSummary || requiredEvidence,
+        documentEvidence,
+        operation !== "CLAIM_VERIFICATION"
+          ? `Investigation Type: ${investigationType}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      // The contract binds verification to the registered project identity
+      // and its immutable evidence commitment.
+      const projectRecord = await contract.getProjectRecord(projectName);
+
+      if (!projectRecord) {
+        throw new Error(
+          "Project is not registered. Register the project first."
+        );
+      }
+
+      if (
+        walletAddress &&
+        projectRecord.owner.toLowerCase() !==
+          walletAddress.toLowerCase()
+      ) {
+        throw new Error(
+          "Only the wallet that registered this project can request verification."
+        );
+      }
+
       const receipt =
         await contract.verifyProjectClaim(
           projectName,
@@ -134,7 +250,8 @@ export default function Home() {
           claimType,
           claim,
           requiredEvidence,
-          `${evidenceSummary || requiredEvidence}${operation !== "CLAIM_VERIFICATION" ? ` Investigation Type: ${investigationType}.` : ""}`
+          combinedEvidence,
+          projectRecord.evidence_commitment
         );
 
       console.log(
@@ -306,9 +423,7 @@ Market Cap: $${
                 setWalletAddress(address);
               } catch (error) {
                 console.error(error);
-                alert(
-                  "Wallet connection failed."
-                );
+                alert(error instanceof Error ? `Wallet connection failed: ${error.message}` : `Wallet connection failed: ${String(error)}`);
               }
             }}
             className="rounded-lg border border-purple-500/40 bg-purple-600/20 px-5 py-2 text-sm font-medium text-purple-200 transition hover:bg-purple-600/30"
@@ -435,6 +550,47 @@ Market Cap: $${
               </select>
             </div>
 
+            {/* Evidence Document */}
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-300">
+                Documents (Optional)
+              </label>
+
+              <p className="mb-3 text-xs leading-5 text-gray-500">Upload supporting documents if available. If you don't have a document, provide evidence below.</p>
+
+              <input
+                type="file"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) extractEvidenceFile(file);
+                }}
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-gray-300"
+              />
+
+              {evidenceFile && (
+                <p className="mt-2 text-xs text-gray-400">
+                  Selected: {evidenceFile.name}
+                </p>
+              )}
+
+              {extractedEvidence && (
+                <p className="mt-2 text-xs text-green-400">
+                  Document text extracted successfully.
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-300">
+                Evidence
+              </label>
+              <textarea
+                value={evidenceSummary}
+                onChange={(e) => setEvidenceSummary(e.target.value)}
+                placeholder="Enter a URL, source, or supporting details..."
+                className="min-h-[110px] w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+              />
+            </div>
             {/* Project Name */}
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-300">
@@ -469,6 +625,27 @@ Market Cap: $${
                 placeholder="https://www.genlayer.com"
                 className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
               />
+            </div>
+
+            {/* Supporting Evidence URLs */}
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-300">
+                Supporting Evidence URLs
+              </label>
+
+              <textarea
+                value={evidenceUrls}
+                onChange={(e) =>
+                  setEvidenceUrls(e.target.value)
+                }
+                placeholder={"One evidence URL per line.\nThese are fetched and verified on-chain during verification."}
+                className="min-h-[90px] w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none transition focus:border-purple-500"
+              />
+
+              <p className="mt-2 text-xs text-gray-500">
+                Optional. Registered once with the project and immutable
+                afterwards — validators retrieve this evidence directly.
+              </p>
             </div>
 
             {/* Claim */}
@@ -1329,4 +1506,25 @@ Market Cap: $${
     </main>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

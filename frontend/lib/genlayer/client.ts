@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "genlayer-js";
+import { createEVMClient, type MetamaskConnectEVM } from "@metamask/connect-evm";
 import { studionet } from "genlayer-js/chains";
 import { createWalletClient, custom, type WalletClient } from "viem";
 
@@ -17,7 +18,6 @@ export const GENLAYER_NETWORK = {
     decimals: 18,
   },
   rpcUrls: [process.env.NEXT_PUBLIC_GENLAYER_RPC_URL || "https://studio.genlayer.com/api"],
-  blockExplorerUrls: [],
 };
 
 // Ethereum provider type from window
@@ -68,7 +68,7 @@ export function isMetaMaskInstalled(): boolean {
  */
 export function getEthereumProvider(): EthereumProvider | null {
   if (typeof window === "undefined") return null;
-  return window.ethereum || null;
+  return window.ethereum || metamaskConnectProvider;
 }
 
 /**
@@ -208,18 +208,35 @@ export async function isOnGenLayerNetwork(): Promise<boolean> {
  * @returns The connected address
  */
 export async function connectMetaMask(): Promise<string> {
-  if (!isMetaMaskInstalled()) {
+  let provider = getEthereumProvider();
+
+  if (!provider) {
+    const metamaskClient = await getMetaMaskConnectClient();
+
+    const { accounts } = await metamaskClient.connect({
+      chainIds: [GENLAYER_CHAIN_ID_HEX as `0x${string}`],
+    });
+
+    metamaskConnectProvider = metamaskClient.getProvider() as unknown as EthereumProvider;
+    provider = metamaskConnectProvider;
+
+    if (!accounts || accounts.length === 0) {
+      throw new Error("No accounts found");
+    }
+  }
+
+  if (!provider) {
     throw new Error("MetaMask is not installed");
   }
 
-  // Request accounts
-  const accounts = await requestAccounts();
+  const accounts = await provider.request({
+    method: "eth_accounts",
+  });
 
   if (!accounts || accounts.length === 0) {
     throw new Error("No accounts found");
   }
 
-  // Check and switch to GenLayer network
   const onCorrectNetwork = await isOnGenLayerNetwork();
 
   if (!onCorrectNetwork) {
@@ -228,7 +245,6 @@ export async function connectMetaMask(): Promise<string> {
 
   return accounts[0];
 }
-
 /**
  * Request user to switch MetaMask account
  * Shows MetaMask account picker even if already connected
@@ -325,3 +341,44 @@ export async function getClient() {
   const address = accounts[0];
   return createGenLayerClient(address);
 }
+
+
+
+
+let metamaskConnectClient: MetamaskConnectEVM | null = null;
+let metamaskConnectProvider: EthereumProvider | null = null;
+
+export async function getMetaMaskConnectClient(): Promise<MetamaskConnectEVM> {
+  if (typeof window === "undefined") {
+    throw new Error("MetaMask Connect is only available in the browser");
+  }
+
+  if (!metamaskConnectClient) {
+    metamaskConnectClient = await createEVMClient({
+      dapp: {
+        name: "Web3 Project Verification",
+        url: window.location.origin,
+      },
+      api: {
+        supportedNetworks: {
+          [GENLAYER_CHAIN_ID_HEX]: GENLAYER_NETWORK.rpcUrls[0],
+        },
+      },
+      mobile: {
+        useDeeplink: true,
+      },
+    });
+    metamaskConnectProvider = metamaskConnectClient.getProvider() as unknown as EthereumProvider;
+  }
+
+  return metamaskConnectClient;
+}
+
+
+
+
+
+
+
+
+

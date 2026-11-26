@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import {
-  isMetaMaskInstalled,
   connectMetaMask,
   switchAccount,
   getAccounts,
@@ -51,20 +50,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   // Check MetaMask installation and load account on mount
   useEffect(() => {
     const initWallet = async () => {
-      const installed = isMetaMaskInstalled();
-
-      if (!installed) {
-        setState({
-          address: null,
-          chainId: null,
-          isConnected: false,
-          isLoading: false,
-          isMetaMaskInstalled: false,
-          isOnCorrectNetwork: false,
-        });
-        return;
-      }
-
       // Check if user intentionally disconnected
       // If they did, don't auto-reconnect even if MetaMask has permissions
       if (typeof window !== "undefined") {
@@ -320,3 +305,4 @@ export function useWallet() {
   }
   return context;
 }
+
