@@ -34,22 +34,25 @@ The contract:
 
 The research logic runs inside a Python Intelligent Contract.
 
-Deployed contract:
+Deployed contract (GenLayer Studio / studionet, chain 61999):
 
 ```text
-0xd50bD58279aC735DB3c8A7A06579BB5b662Db989
+0x468f7c584e584856Bb27b1BF4A7dAA9599CF5f72
 ```
 
-Deployment transaction:
+Deployed with GenLayer CLI v0.40.1 from `contracts/web3_research.py`
+(byte-identical to the committed source; verifiable via
+`genlayer code 0x468f7c584e584856Bb27b1BF4A7dAA9599CF5f72` or
+`gen_getContractCode` on `https://studio.genlayer.com/api`).
+
+Live end-to-end verification on studionet:
 
 ```text
-0x5350b2e714d83c95f864c2a6bd56e616d47093ba2cff094a2d5284d10adf9a2c
-```
-
-The deployment was successfully accepted with:
-
-```text
-MAJORITY_AGREE
+Verification tx:  0x9fc2a038092efdbb0c714bf743757f03c93d9dafecc8ff7be581c16e200a251b
+Project:          Web3ResearchTest
+Result:           VERIFIED (consensus: VALIDATOR_STATUS_AGREEMENT,
+                  result_name: MAJORITY_AGREE, 3 AGREE / 2 IDLE of 5 validators)
+Verification #2 archived onchain (index 2 of 2)
 ```
 
 ### 🔍 Verified Research Result
@@ -486,9 +489,9 @@ This project demonstrates several GenLayer capabilities in one application:
 The verification contract was rebuilt after steward review (immutable
 owner-bound project identity, contract-side evidence retrieval with an
 on-chain evidence commitment, and explicit `gl.vm.run_nondet`
-leader/validator consensus bound to the consequential result). The
-contract must be **redeployed** to GenLayer Studio before resubmission;
-the previously deployed instance does not contain the new logic.
+leader/validator consensus bound to the consequential result) and is
+**deployed on studionet** at
+`0x468f7c584e584856Bb27b1BF4A7dAA9599CF5f72`.
 
 ### Deploy
 
