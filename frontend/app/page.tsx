@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import {
   connectMetaMask,
   getContractAddress,
-  getStudioUrl,
+  getStudioProxyUrl,
   getEthereumProvider,
 } from "@/lib/genlayer/client";
 import Web3Research from "@/lib/contracts/Web3Research";
@@ -72,7 +72,7 @@ useEffect(() => {
     ? new Web3Research(
         getContractAddress(),
         walletAddress,
-        getStudioUrl(),
+        getStudioProxyUrl(),
         getEthereumProvider() as any
       )
     : null;
@@ -90,6 +90,15 @@ useEffect(() => {
 
     try {
       setLoading(true);
+
+      const existing = await contract.getProjectRecord(projectName);
+      if (existing) {
+        alert(
+          `Project "${projectName}" is already registered. Use Verify Claim instead.`
+        );
+        return;
+      }
+
       setPendingProject({
   name: projectName,
   website,

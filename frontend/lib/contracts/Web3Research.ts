@@ -112,7 +112,7 @@ class Web3Research {
 
     return await this.client.waitForTransactionReceipt({
       hash: txHash,
-      status: "ACCEPTED" as any,
+      waitUntil: "decided",
       retries: 24,
       interval: 5000,
     });
@@ -128,20 +128,50 @@ class Web3Research {
     expectedEvidenceCommitment: string,
     feePreset?: FeePresetEstimate
   ): Promise<any> {
-    const fees = feePresetToTransactionFees(feePreset);
+    const args = [
+      name,
+      operation,
+      claimType,
+      claim,
+      requiredEvidence,
+      applicantNotes,
+      expectedEvidenceCommitment,
+    ];
+
+    let fees = feePresetToTransactionFees(feePreset);
+    if (!fees) {
+      try {
+        const estimate = await estimateWriteFeePreset(
+          this.client,
+          {
+            address: this.contractAddress,
+            functionName: "verify_project_claim",
+            args,
+          },
+          "standard"
+        );
+        fees = feePresetToTransactionFees(estimate);
+      } catch (estimateError) {
+        console.warn("Fee estimation failed, falling back to generic estimate:", estimateError);
+        try {
+          const bare = await this.client.estimateTransactionFees();
+          fees = {
+            distribution: bare.distribution,
+            ...(bare.messageAllocations
+              ? { messageAllocations: bare.messageAllocations }
+              : {}),
+            feeValue: bare.feeValue ?? bare.fee_value,
+          };
+        } catch {
+          fees = undefined;
+        }
+      }
+    }
 
     const txHash = await this.client.writeContract({
       address: this.contractAddress,
       functionName: "verify_project_claim",
-      args: [
-        name,
-        operation,
-        claimType,
-        claim,
-        requiredEvidence,
-        applicantNotes,
-        expectedEvidenceCommitment,
-      ],
+      args,
       value: BigInt(0),
       ...(fees ? { fees } : {}),
     });
@@ -151,25 +181,29 @@ class Web3Research {
     try {
       const receipt = await this.client.waitForTransactionReceipt({
         hash: txHash,
-        status: "ACCEPTED" as any,
+        waitUntil: "decided",
         retries: 120,
         interval: 5000,
       });
 
+      const statusName = receipt?.statusName ?? receipt?.status_name;
+      const resultName = receipt?.resultName ?? receipt?.result_name;
+      const consensusData = receipt?.consensus_data ?? receipt?.consensusData;
+
       console.log("VERIFICATION RECEIPT:", receipt);
-      console.log("STATUS NAME:", receipt?.status_name);
-      console.log("RESULT NAME:", receipt?.result_name);
-      console.log("CONSENSUS DATA:", receipt?.consensus_data);
+      console.log("STATUS NAME:", statusName);
+      console.log("RESULT NAME:", resultName);
+      console.log("CONSENSUS DATA:", consensusData);
 
       if (
-        receipt?.status_name === "ACCEPTED" &&
-        receipt?.result_name === "MAJORITY_AGREE"
+        (statusName === "ACCEPTED" || statusName === "FINALIZED") &&
+        resultName === "MAJORITY_AGREE"
       ) {
         return receipt;
       }
 
       const diagnosticText = JSON.stringify(
-        receipt?.consensus_data ?? receipt
+        consensusData ?? receipt
       );
 
       if (

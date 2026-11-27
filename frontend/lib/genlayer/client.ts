@@ -44,6 +44,16 @@ export function getStudioUrl(): string {
 }
 
 /**
+ * Same-origin JSON-RPC proxy endpoint (/api/genlayer) that forwards to the
+ * Studio RPC server-side. Browser-side fetches to studio.genlayer.com can be
+ * blocked by extensions, DNS/DoH, or QUIC issues even when the endpoint is
+ * reachable; routing through the Next.js server avoids that entirely.
+ */
+export function getStudioProxyUrl(): string {
+  return "/api/genlayer";
+}
+
+/**
  * Get the contract address from environment variables
  */
 export function getContractAddress(): string {
